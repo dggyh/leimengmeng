@@ -1578,7 +1578,7 @@
       <div class="cloud-panel owner-only" id="cloudPanel">
         <p class="hint">云同步：把 Firebase 实时数据库地址填到这里，歌单、点唱次数、点歌申请就会在所有设备间自动同步（游客看不到这一块）。</p>
         <div class="cloud-row">
-          <input id="cloudUrlInput" type="url" placeholder="https://xxx-default-rtdb.firebaseio.com" autocomplete="off">
+          <input id="cloudUrlInput" type="url" placeholder="https://你的云端地址（Cloudflare Worker 或 Firebase 都可以）" autocomplete="off">
           <button class="btn primary" id="cloudSaveBtn" type="button">保存并连接</button>
           <button class="btn ghost" id="cloudClearBtn" type="button">断开云端</button>
         </div>
@@ -2200,17 +2200,26 @@
     var cloudClearBtn = $("cloudClearBtn");
     var cloudTipEl = $("cloudTip");
     if (cloudUrlInput) cloudUrlInput.value = CLOUD_URL;
+    function pingCloud() {
+      if (!cloudOn()) return Promise.resolve(false);
+      return fetch(cloudUrl("/songs"), { cache: "no-store" })
+        .then(function (res) { return res.ok; })
+        .catch(function () { return false; });
+    }
+
     if (cloudSaveBtn) cloudSaveBtn.addEventListener("click", function () {
       var url = cloudNorm(cloudUrlInput.value);
-      if (!/^https:\/\//i.test(url)) {
-        cloudTipEl.textContent = "地址要以 https:// 开头";
+      if (!/^https?:\/\/\S+/i.test(url)) {
+        cloudTipEl.textContent = "把完整网址粘贴进来，要以 https:// 开头";
         return;
       }
       applyCloudUrl(url);
-      cloudTipEl.textContent = cloudOn()
-        ? "已保存，正在连接云端…"
-        : "地址格式不对，应形如 https://xxx-default-rtdb.firebaseio.com";
-      setTimeout(function () { cloudTipEl.textContent = ""; }, 2600);
+      cloudTipEl.textContent = "已保存，正在连接云端…";
+      pingCloud().then(function (good) {
+        cloudTipEl.textContent = good
+          ? "连上了！云端同步已开启。"
+          : "网址已保存，但没连上：请检查 KV 绑定变量名是否为大写 KV，并重新部署。";
+      });
     });
     if (cloudClearBtn) cloudClearBtn.addEventListener("click", function () {
       applyCloudUrl("");
@@ -2539,7 +2548,7 @@
     }
 
     function cloudOn() {
-      return /^https:\/\/[^\s]+\.[a-z0-9-]*firebaseio\.com$/i.test(cloudNorm(CLOUD_URL));
+      return /^https?:\/\/\S+/i.test(cloudNorm(CLOUD_URL));
     }
 
     function cloudBase() {
